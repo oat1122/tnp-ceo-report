@@ -34,6 +34,10 @@ yarn-error.log*
 .env*
 !.env.example
 
+# drizzle-kit `out` directory — config points here for `pull` (unused),
+# but we never run `push`/`generate`/`migrate` so this should stay empty
+.drizzle-unused/
+
 # vercel
 .vercel
 

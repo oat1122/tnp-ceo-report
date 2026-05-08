@@ -1,0 +1,59 @@
+/**
+ * `quotations` — sales quotations. Used for revenue aggregation.
+ *
+ * Source: 2025_08_05_000001_create_quotations_table.php (+ many ALTER
+ * migrations 2025-08 to 2025-09). This file maps the FIELDS THE SALES
+ * REPORT ACTUALLY READS — not all fields. Add more as queries demand.
+ *
+ * Active-row filter: `status NOT IN ('draft', 'rejected')` for revenue.
+ */
+
+import {
+  char,
+  date,
+  decimal,
+  int,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/mysql-core";
+
+export const quotations = mysqlTable("quotations", {
+  id: char("id", { length: 36 }).primaryKey(),
+  number: varchar("number", { length: 50 }).notNull(),
+
+  // Foreign keys
+  pricingRequestId: char("pricing_request_id", { length: 36 }),
+  customerId: char("customer_id", { length: 36 }),
+
+  // Status + amounts (the columns reports care about)
+  status: mysqlEnum("status", [
+    "draft",
+    "pending_review",
+    "approved",
+    "rejected",
+    "sent",
+    "completed",
+  ]).default("draft"),
+  subtotal: decimal("subtotal", { precision: 15, scale: 2 }).default("0"),
+  taxAmount: decimal("tax_amount", { precision: 15, scale: 2 }).default("0"),
+  totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).default("0"),
+  depositPercentage: int("deposit_percentage").default(0),
+  depositAmount: decimal("deposit_amount", { precision: 15, scale: 2 }).default(
+    "0",
+  ),
+  paymentTerms: varchar("payment_terms", { length: 50 }),
+  dueDate: date("due_date"),
+  notes: text("notes"),
+
+  // Customer snapshot (autofilled at quote creation)
+  customerCompany: varchar("customer_company", { length: 255 }),
+
+  // Audit
+  createdAt: timestamp("created_at"),
+  updatedAt: timestamp("updated_at"),
+});
+
+export type Quotation = typeof quotations.$inferSelect;

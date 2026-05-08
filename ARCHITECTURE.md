@@ -15,17 +15,64 @@ For day-to-day "do this, don't do that" rules, see
 
 - **Read-heavy** — almost all pages render reports from data Laravel
   already owns. Few mutations, no realtime, no user management here.
-- **Stateless w.r.t. data** — no DB. Persistence is Laravel's job. Auth
-  source of truth is Laravel.
+- **Hybrid data access** — reads go directly to MySQL via Drizzle ORM
+  (read-only user); writes / auth / sensitive actions go through Laravel
+  API. Schema migrations stay 100% in Laravel.
 - **Integration-shaped** — entry/exit points are HTTP calls to Laravel
-  and (eventually) socket connections to `tnp-notification`. Almost no
-  business logic of its own.
+  + direct DB reads + (eventually) sockets to `tnp-notification`.
 - **Solo dev** — pattern complexity must justify itself by time saved,
-  not by elegance.
+  not by elegance. Report business logic lives in TypeScript here, not
+  duplicated in PHP.
 
 These four properties shape every decision below. When a proposed change
-adds state, embeds business logic, or pushes the project past "small",
-reconsider whether it belongs in this repo at all.
+adds write paths to MySQL or runs a migration from this repo, stop and
+re-read [`.claude/rules/db-access.md`](.claude/rules/db-access.md).
+
+## Hybrid data access — when Laravel API vs when Drizzle
+
+This is the single most important architectural decision in this repo.
+Get it wrong and either schema drift breaks reports or audit/observers
+silently fail to fire.
+
+```
+                       ┌──────────────────────────┐
+                       │  tnp-ceo-report          │
+                       │  (Next.js + TypeScript)  │
+                       └────────┬─────────────────┘
+                                │
+                ┌───────────────┴────────────────┐
+                │                                │
+            READS only                     WRITES / AUTH / sensitive
+                │                                │
+        Drizzle ORM                        fetchLaravel()
+        (read-only MySQL user)             (HTTP → Laravel API)
+                │                                │
+                ▼                                ▼
+         ┌──────────────┐               ┌──────────────────┐
+         │   MySQL      │               │   Laravel        │
+         │   tnpdb_*    │◄──migrations──┤   tnp-backend    │
+         └──────────────┘               └──────────────────┘
+                ▲                                │
+                └────────── owned by ────────────┘
+```
+
+| You're doing...                              | Path                         |
+| -------------------------------------------- | ---------------------------- |
+| Aggregating sales for a chart                | Drizzle (read)               |
+| Joining customers + quotations for a table   | Drizzle (read)               |
+| Verifying the auth token                     | `fetchLaravel("/auth/me")`   |
+| Marking a report as "exported"               | `fetchLaravel(POST ...)`     |
+| Logging who viewed a report                  | `fetchLaravel(POST ...)`     |
+| Adding a new column                          | Laravel migration            |
+| Renaming a column                            | Laravel migration → re-pull  |
+
+Two non-negotiables:
+
+1. **Reads through Drizzle use a read-only DB user** — physical guarantee
+   the connection can't write even if a future bug calls `db.insert()`.
+2. **Migrations belong only to Laravel** — `drizzle-kit pull` is the only
+   permitted Drizzle CLI command. `push`, `generate`, and `migrate` are
+   forbidden in this repo.
 
 ## Why we don't use NestJS-style structure
 
@@ -51,55 +98,72 @@ that makes Next.js productive.
 ## Current structure
 
 ```
-src/
-├── app/                                # Next.js App Router (file-based routing)
-│   ├── (auth)/                         # route group: pages without dashboard layout
-│   │   └── login/page.tsx
-│   │
-│   ├── (dashboard)/                    # route group: pages with sidebar
-│   │   ├── layout.tsx                  # sidebar + header (server component)
-│   │   ├── page.tsx                    # dashboard home (/)
-│   │   │
-│   │   ├── sales/                      # one feature = one folder
-│   │   │   ├── page.tsx                # the route (replaces "controller")
-│   │   │   ├── _components/            # private to this route
-│   │   │   │   ├── revenue-chart.tsx
-│   │   │   │   ├── kpi-row.tsx
-│   │   │   │   └── top-customers-table.tsx
-│   │   │   ├── _queries.ts             # service layer: data fetching
-│   │   │   ├── _actions.ts             # mutations: Server Actions
-│   │   │   └── _schemas.ts             # DTOs: Zod schemas + types
-│   │   │
-│   │   ├── customers/
-│   │   │   ├── page.tsx
-│   │   │   ├── [id]/page.tsx           # dynamic detail route
-│   │   │   ├── _components/
-│   │   │   ├── _queries.ts
-│   │   │   └── _schemas.ts
-│   │   │
-│   │   ├── production/
-│   │   └── ...
-│   │
-│   ├── api/                            # only when external HTTP needed (webhooks)
-│   ├── globals.css
-│   ├── layout.tsx                      # root layout
-│   └── page.tsx                        # / (redirects to dashboard)
-│
-├── components/
-│   ├── ui/                             # shadcn primitives (Button, Card, Input)
-│   └── shared/                         # cross-route components (Header, Sidebar)
-│
-├── lib/                                # framework-agnostic helpers
-│   ├── laravel.ts                      # API wrapper — single point of HTTP egress
-│   ├── auth.ts                         # token helpers
-│   ├── format.ts                       # Thai currency/date formatters
-│   ├── utils.ts                        # cn() from shadcn
-│   └── env.ts                          # validated env access
-│
-├── hooks/                              # client hooks (rare in server-first project)
-├── store/                              # client state (Zustand if used)
-└── middleware.ts                       # auth gate
+[project root]
+├── drizzle.config.ts                   # `npm run db:pull` config (pull-only — no push/generate)
+├── package.json
+├── next.config.ts                      # reactCompiler: true
+└── src/
+    │
+    ├── app/                            # Next.js App Router (file-based routing)
+    │   ├── (auth)/                     # route group: pages without dashboard layout
+    │   │   └── login/
+    │   │       └── page.tsx            # /login (placeholder → tnp-frontend)
+    │   │
+    │   ├── (dashboard)/                # route group: pages with sidebar
+    │   │   ├── layout.tsx              # sidebar + main wrapper
+    │   │   ├── dashboard/
+    │   │   │   └── page.tsx            # /dashboard (home)
+    │   │   │
+    │   │   └── <feature>/              # add new feature folders here, e.g.:
+    │   │       sales/                  # /sales (Phase 1 — sales report)
+    │   │       ├── page.tsx            # the route
+    │   │       ├── _components/        # private to this route
+    │   │       │   ├── revenue-chart.tsx
+    │   │       │   ├── kpi-row.tsx
+    │   │       │   └── top-customers-table.tsx
+    │   │       ├── _queries.ts         # ← Drizzle SELECT (reads from MySQL)
+    │   │       ├── _actions.ts         # ← Server Actions (writes via Laravel API)
+    │   │       └── _schemas.ts         # ← Zod schemas + inferred types
+    │   │
+    │   ├── api/                        # external HTTP endpoints (webhooks only)
+    │   ├── globals.css                 # Tailwind v4 + @theme tokens
+    │   ├── layout.tsx                  # root: font, ThemeProvider, QueryProvider, Toaster
+    │   └── page.tsx                    # / → redirect("/dashboard")
+    │
+    ├── components/
+    │   ├── ui/                         # shadcn primitives (Button, Card, Sonner, ...)
+    │   ├── providers/                  # client-side provider wrappers
+    │   │   ├── query-provider.tsx      #   TanStack Query
+    │   │   └── theme-provider.tsx      #   next-themes
+    │   └── shared/                     # cross-route components
+    │       └── sidebar.tsx
+    │
+    ├── lib/                            # framework-agnostic helpers
+    │   ├── db/                         # ⭐ Drizzle ORM — reads only
+    │   │   ├── index.ts                #   connection pool + drizzle instance
+    │   │   └── schema.ts               #   generated by `npm run db:pull`
+    │   ├── laravel.ts                  # HTTP wrapper — writes + auth via Laravel API
+    │   ├── auth.ts                     # cookie/token helpers
+    │   ├── format.ts                   # Thai currency/date formatters
+    │   ├── utils.ts                    # cn() from shadcn (clsx + tailwind-merge)
+    │   └── env.ts                      # validated env access (boot-time fail-fast)
+    │
+    ├── hooks/                          # client hooks (rare in server-first project)
+    ├── store/                          # client state (Zustand if needed)
+    └── middleware.ts                   # auth gate (verifies Sanctum token via Laravel)
 ```
+
+### Two-track data access — at a glance
+
+```
+Reads  (reports, charts, tables)        →  src/lib/db/    →  MySQL (read-only user)
+Writes (login, mark-as-exported, …)     →  src/lib/laravel.ts  →  Laravel API → MySQL
+```
+
+This split is enforced by [`.claude/rules/db-access.md`](.claude/rules/db-access.md)
+and [`.claude/rules/laravel-api-client.md`](.claude/rules/laravel-api-client.md).
+The MySQL user used by `lib/db/` has only `SELECT` privileges as a physical
+guarantee.
 
 ## Layer rules
 
@@ -113,20 +177,31 @@ src/
   `_queries.ts`, etc. that should not be reachable via URL.
 - Don't put generic UI primitives here — those go in `src/components/ui/`.
 
-### `app/<route>/_queries.ts` — service layer (data fetching)
+### `app/<route>/_queries.ts` — service layer (Drizzle reads)
 
-Server-side data fetchers. Called from `page.tsx`. Receives token
-explicitly:
+Server-side data fetchers. Called from `page.tsx`. Use **Drizzle directly**
+for SELECT queries — this is where TypeScript business logic lives. No
+HTTP hop, no Laravel round-trip:
 
 ```ts
 // app/(dashboard)/sales/_queries.ts
-import { fetchLaravel } from "@/lib/laravel";
+import "server-only";
+import { and, eq, isNull, sum } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { quotations } from "@/lib/db/schema";
 
-export async function getSalesSummary(token: string, year: number) {
-  return fetchLaravel<{ /* ... */ }>(
-    `/reports/sales-summary?year=${year}`,
-    { token }
-  );
+export async function getSalesSummary(year: number) {
+  const [row] = await db
+    .select({ totalRevenue: sum(quotations.totalAmount) })
+    .from(quotations)
+    .where(
+      and(
+        isNull(quotations.deletedAt),       // ← see db-access.md soft-delete rule
+        eq(quotations.status, "completed"),
+        // year filter…
+      ),
+    );
+  return row;
 }
 ```
 
@@ -134,20 +209,30 @@ This file replaces the NestJS "service" — but as plain functions, not a
 class with DI. If queries grow past ~150 lines, split into `_queries/`
 folder with sub-files.
 
-### `app/<route>/_actions.ts` — Server Actions
+### `app/<route>/_actions.ts` — Server Actions (writes via Laravel)
 
 Mutations. Top-of-file `"use server"`. Imported by client components or
-used as form actions:
+used as form actions. **Always go through `fetchLaravel` — never
+`db.insert`/`update`/`delete`** (the read-only DB user would reject it
+anyway, but the rule is to preserve Laravel observers + audit):
 
 ```ts
 // app/(dashboard)/sales/_actions.ts
 "use server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { fetchLaravel } from "@/lib/laravel";
+import { env } from "@/lib/env";
 
-export async function refreshSalesCache() {
-  const token = (await cookies()).get(/* ... */)?.value;
-  // call Laravel, revalidate
+export async function markSalesReportExported(reportId: number) {
+  const token = (await cookies()).get(env.AUTH_COOKIE)?.value;
+
+  await fetchLaravel(`/reports/sales/${reportId}/exported`, {
+    method: "POST",
+    token,
+    revalidate: false,
+  });
+
   revalidatePath("/sales");
 }
 ```
@@ -281,10 +366,12 @@ server, **don't add Fastify alongside Next.js in this repo**. Instead:
 | Pattern                                         | Why not                                                                                                    |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | **NextAuth.js / Auth.js / Lucia**               | Laravel Sanctum is the auth source. NextAuth brings session storage + provider config we don't need.       |
-| **Direct DB driver** (`mysql2`, Prisma, Drizzle)| Laravel owns the DB. Direct queries skip migrations, audit trails, and authorization.                      |
+| **DB writes from Drizzle** (insert/update/delete) | Laravel owns invariants, observers, and audit. The connecting MySQL user is read-only as a hard guarantee. |
+| **`drizzle-kit push` / `generate` / `migrate`** | Schema lives in Laravel migrations only. We `pull` to introspect; we never push back.                      |
+| **Prisma / TypeORM / mysql2-direct anywhere except `lib/db/`** | One driver, one wrapper. Drizzle in `lib/db/index.ts` is the only DB egress.                  |
 | **Class-based DTOs with `class-validator`**     | Requires `experimentalDecorators` and `reflect-metadata`, fights SWC. Use Zod.                             |
 | **DI container** (TSyringe, Inversify)          | Plain ES imports + Next.js conventions cover this.                                                         |
-| **Repository layer** (`src/repositories/`)      | Same reason as no direct DB — there's no DB to wrap.                                                       |
+| **Repository layer** (`src/repositories/`)      | Drizzle queries co-located in `_queries.ts` already do this.                                               |
 | **NestJS-style `@Module()` decorators**         | App Router file structure already does this.                                                               |
 | **Fastify alongside Next.js**                   | Server Components + Server Actions + Route Handlers cover the HTTP surface.                                |
 | **Redux for server state**                      | React Query (TanStack) handles client-side server state. URL params handle filter state.                   |

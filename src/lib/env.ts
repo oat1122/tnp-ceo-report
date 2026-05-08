@@ -33,6 +33,12 @@ export const env = {
   TNP_FRONTEND_URL:
     process.env.NEXT_PUBLIC_TNP_FRONTEND_URL ?? "http://localhost:5173",
 
+  /** MySQL connection URL for the Drizzle read-only client.
+   * Format: mysql://<user>:<pass>@<host>:<port>/<database>
+   * The user MUST have only SELECT privileges (see db-access.md).
+   * Do NOT connect with the Laravel root user. */
+  DATABASE_URL: process.env.DATABASE_URL ?? "",
+
   /** Optional — set when this service starts consuming notifications */
   SOCKET_TOKEN_SECRET: process.env.SOCKET_TOKEN_SECRET,
   SOCKET_URL: process.env.NEXT_PUBLIC_SOCKET_URL,
@@ -43,9 +49,9 @@ export const env = {
 } as const;
 
 // Boot-time validation for production-required secrets.
-// Add new required vars here when they become production-mandatory.
 if (isProd) {
   required("LARAVEL_API_URL", process.env.LARAVEL_API_URL);
+  required("DATABASE_URL", process.env.DATABASE_URL);
   // Uncomment when notification socket consumption is wired up:
   // required("SOCKET_TOKEN_SECRET", process.env.SOCKET_TOKEN_SECRET);
 }
