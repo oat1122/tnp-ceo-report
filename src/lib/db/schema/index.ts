@@ -12,6 +12,7 @@
  * See db-access.md for the workaround status.
  */
 
+export * from "./customer-details";
 export * from "./master-customers";
 export * from "./master-business-types";
 export * from "./master-customer-groups";
@@ -22,3 +23,5 @@ export * from "./relation-customer-users";
 export * from "./relation-user-roles";
 export * from "./quotations";
 export * from "./invoices";
+export * from "./recall-action-logs";
+export * from "./recall-daily-rollup";

@@ -33,11 +33,18 @@ export const env = {
   TNP_FRONTEND_URL:
     process.env.NEXT_PUBLIC_TNP_FRONTEND_URL ?? "http://localhost:5173",
 
-  /** MySQL connection URL for the Drizzle read-only client.
+  /** MySQL connection URL for Drizzle.
    * Format: mysql://<user>:<pass>@<host>:<port>/<database>
-   * The user MUST have only SELECT privileges (see db-access.md).
-   * Do NOT connect with the Laravel root user. */
+   * Project decision (2026-05): single connection string, used for both
+   * reads AND the rollup writer (`recall_daily_rollup` only). The
+   * "no writes" rule is enforced by code review, not by MySQL grants.
+   * See db-access.md. */
   DATABASE_URL: process.env.DATABASE_URL ?? "",
+
+  /** Shared secret the external cron sends in the Authorization header
+   * to call /api/cron/recall-rollup. Required in prod. Generate with
+   * `npm run gen:cron-secret`. */
+  CRON_SECRET: process.env.CRON_SECRET ?? "",
 
   /** Optional — set when this service starts consuming notifications */
   SOCKET_TOKEN_SECRET: process.env.SOCKET_TOKEN_SECRET,
@@ -52,6 +59,7 @@ export const env = {
 if (isProd) {
   required("LARAVEL_API_URL", process.env.LARAVEL_API_URL);
   required("DATABASE_URL", process.env.DATABASE_URL);
+  required("CRON_SECRET", process.env.CRON_SECRET);
   // Uncomment when notification socket consumption is wired up:
   // required("SOCKET_TOKEN_SECRET", process.env.SOCKET_TOKEN_SECRET);
 }

@@ -55,6 +55,7 @@ export default {
   //
   // Phase 1 (Sales Report — customer KPI focus):
   tablesFilter: [
+    "customer_details",
     "master_customers",
     "master_customer_groups",
     "master_business_types",
@@ -65,6 +66,8 @@ export default {
     "relation_user_roles",
     "quotations",
     "invoices",
+    "recall_action_logs",
+    "recall_daily_rollup",
   ],
 
   verbose: true,

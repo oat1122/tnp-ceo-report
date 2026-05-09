@@ -9,6 +9,11 @@
  * remove this page entirely and let middleware redirect to tnp-frontend's
  * /login. In dev, manually set the `authToken` cookie via DevTools to
  * test middleware behavior.
+ *
+ * Two display modes:
+ *   - Default: prompt to log in at tnp-frontend.
+ *   - ?error=forbidden: user is logged in but lacks ceo/admin role.
+ *     Different copy — re-logging in won't help; they need a role grant.
  */
 
 import { Suspense } from "react";
@@ -53,15 +58,62 @@ function LoginNotice({ from }: { from?: string }) {
   );
 }
 
+function ForbiddenNotice() {
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 p-8 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="h-6 w-6"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+        </svg>
+      </div>
+
+      <h1 className="text-2xl font-semibold">ไม่มีสิทธิ์เข้าใช้งาน</h1>
+
+      <p className="text-zinc-600 dark:text-zinc-400">
+        บัญชีนี้ login สำเร็จแล้ว แต่ไม่ได้รับสิทธิ์ดู CEO Report
+        <br />
+        ระบบนี้เปิดให้เฉพาะ role <strong>ceo</strong> และ{" "}
+        <strong>admin</strong> เท่านั้น
+      </p>
+
+      <p className="text-sm text-zinc-500 dark:text-zinc-500">
+        ติดต่อผู้ดูแลระบบเพื่อขอเปลี่ยน role
+        หรือ login ด้วยบัญชีอื่นที่มีสิทธิ์
+      </p>
+
+      <a
+        href={`${env.TNP_FRONTEND_URL}/login`}
+        className="rounded-md border border-zinc-300 px-6 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+      >
+        Login ด้วยบัญชีอื่น
+      </a>
+    </div>
+  );
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string }>;
+  searchParams: Promise<{ from?: string; error?: string }>;
 }) {
-  const { from } = await searchParams;
+  const { from, error } = await searchParams;
+
   return (
     <Suspense fallback={null}>
-      <LoginNotice from={from} />
+      {error === "forbidden" ? (
+        <ForbiddenNotice />
+      ) : (
+        <LoginNotice from={from} />
+      )}
     </Suspense>
   );
 }
