@@ -100,7 +100,7 @@ export default async function RecallTrendPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             แนวโน้ม Recall (Trend)

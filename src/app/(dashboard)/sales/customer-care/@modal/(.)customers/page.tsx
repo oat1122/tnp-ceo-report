@@ -1,6 +1,6 @@
 /**
  * Intercepted route — renders the customer drill-down inside a Dialog
- * when reached via soft nav from a sibling page (overview, by-period,
+ * when reached via soft nav from a sibling page (overview or
  * trend). Hard nav / refresh hits `customers/page.tsx` (standalone)
  * instead.
  *

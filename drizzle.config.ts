@@ -54,6 +54,8 @@ export default {
   // table here when a new report needs it; don't pull everything.
   //
   // Phase 1 (Sales Report — customer KPI focus):
+  // Phase 2 (Pricing Report): added pricing_requests, master_status,
+  //   quotation_pricing_requests
   tablesFilter: [
     "customer_details",
     "master_customers",
@@ -66,8 +68,14 @@ export default {
     "relation_user_roles",
     "quotations",
     "invoices",
+    "notebooks",
+    "notebook_histories",
     "recall_action_logs",
     "recall_daily_rollup",
+    "pricing_requests",
+    "master_status",
+    // "quotation_pricing_requests" — pending Laravel migration; report uses
+    // direct `quotations.pricing_request_id` FK until the junction lands.
   ],
 
   verbose: true,

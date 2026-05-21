@@ -23,10 +23,12 @@ const navItems: NavItem[] = [
     label: "Sales",
     children: [
       { href: "/sales/customer-care", label: "การดูแลลูกค้า (Recall)" },
-      { href: "/sales/customer-care/by-period", label: "เทียบช่วงเวลา" },
+      { href: "/sales/compare", label: "กราฟเปรียบเทียบ" },
       { href: "/sales/customer-care/trend", label: "Recall Trend" },
     ],
   },
+  { href: "/notebook", label: "Notebook" },
+  { href: "/pricing", label: "Pricing" },
   // Phase 1 will add:
   // { href: "/customers", label: "Customers" },
   // { href: "/production", label: "Production" },

@@ -23,5 +23,14 @@ export * from "./relation-customer-users";
 export * from "./relation-user-roles";
 export * from "./quotations";
 export * from "./invoices";
+export * from "./notebooks";
+export * from "./notebook-histories";
 export * from "./recall-action-logs";
 export * from "./recall-daily-rollup";
+export * from "./pricing-requests";
+export * from "./master-status";
+// `quotation-pricing-requests` is intentionally NOT exported — the junction
+// table's migration (2025_08_08_000001) is still pending in this DB. The
+// /pricing report links via `quotations.pricingRequestId` (direct FK)
+// instead. Re-add this line once the migrations land and queries pivot.
+// export * from "./quotation-pricing-requests";

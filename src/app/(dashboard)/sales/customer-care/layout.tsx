@@ -2,7 +2,7 @@
  * Customer-care layout — accepts the `@modal` parallel slot in addition
  * to `children`. The slot renders alongside the page so an intercepted
  * route (`(.)customers`) can show a Dialog over whatever parent page is
- * active (overview, by-period, or trend).
+ * active (overview or trend).
  *
  * Soft navigation to `/sales/customer-care/customers?...` activates the
  * intercept; hard nav / refresh hits the standalone page instead.

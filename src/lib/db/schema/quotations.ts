@@ -25,7 +25,11 @@ export const quotations = mysqlTable("quotations", {
   number: varchar("number", { length: 50 }).notNull(),
 
   // Foreign keys
-  pricingRequestId: char("pricing_request_id", { length: 36 }),
+  // The legacy column was `pricing_request_id`; migration 2025_08_08_000004
+  // dropped it and the row now lives in `primary_pricing_request_id` (see
+  // 2025_08_08_131803). The companion `primary_pricing_request_ids` (JSON)
+  // is the migration's path toward many-to-many — not needed by reports yet.
+  primaryPricingRequestId: char("primary_pricing_request_id", { length: 36 }),
   customerId: char("customer_id", { length: 36 }),
 
   // Status + amounts (the columns reports care about)
