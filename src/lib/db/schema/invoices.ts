@@ -5,6 +5,8 @@
  * This file maps the FIELDS THE SALES REPORT READS — extend as needed.
  *
  * Active-row filter: `status IN ('partial_paid', 'fully_paid')` for paid revenue.
+ * This table does NOT use Laravel's SoftDeletes trait — there is no
+ * `deleted_at` column. Verified via `DESCRIBE invoices` (2026-05).
  */
 
 import {

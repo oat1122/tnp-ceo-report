@@ -48,3 +48,7 @@ next-env.d.ts
 # clade
 CLAUDE.md
 .claude/
+
+# gemini
+.gemini/
+GEMINI.md

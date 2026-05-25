@@ -6,6 +6,8 @@
  * REPORT ACTUALLY READS — not all fields. Add more as queries demand.
  *
  * Active-row filter: `status NOT IN ('draft', 'rejected')` for revenue.
+ * This table does NOT use Laravel's SoftDeletes trait — there is no
+ * `deleted_at` column. Verified via `DESCRIBE quotations` (2026-05).
  */
 
 import {

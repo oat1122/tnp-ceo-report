@@ -18,6 +18,13 @@ export type CurrentUser = {
   // …other fields from Laravel `/auth/me`. Extend as needed.
 };
 
+const DEV_USER: CurrentUser = {
+  user_id: 0,
+  username: "dev",
+  email: "dev@localhost",
+  role: "admin",
+};
+
 /**
  * Read the Sanctum token from cookies. Returns `undefined` when missing.
  * Caller decides whether to redirect / throw.
@@ -36,6 +43,10 @@ export async function getAuthToken(): Promise<string | undefined> {
  * decide whether to redirect or show an error UI.
  */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
+  if (process.env.NODE_ENV !== "production" && process.env.DEV_BYPASS_AUTH === "true") {
+    return DEV_USER;
+  }
+
   const token = await getAuthToken();
   if (!token) return null;
 
@@ -58,6 +69,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
  * `error.tsx` or the middleware redirect.
  */
 export async function requireAuthToken(): Promise<string> {
+  if (process.env.NODE_ENV !== "production" && process.env.DEV_BYPASS_AUTH === "true") {
+    return "dev-bypass-token";
+  }
+
   const token = await getAuthToken();
   if (!token) {
     throw new LaravelError(401, { success: false, message: "no token" });

@@ -20,9 +20,12 @@
 
 import "server-only";
 
+import { timingSafeEqual } from "node:crypto";
+
 import { and, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
+import { todayIso } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   customerDetails,
@@ -47,15 +50,11 @@ type RollupRow = {
   recallsMadeCount: number;
 };
 
-function todayInBangkok(): string {
-  // YYYY-MM-DD in Asia/Bangkok (UTC+7), without pulling in a TZ lib —
-  // good enough for a date-only field.
-  const now = new Date();
-  const bkk = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  const y = bkk.getUTCFullYear();
-  const m = String(bkk.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(bkk.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function safeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
 }
 
 function isValidDate(s: string): boolean {
@@ -234,7 +233,7 @@ async function resolveDateOverride(
 async function handle(request: Request): Promise<NextResponse> {
   const auth = request.headers.get("authorization") ?? "";
   const expected = `Bearer ${env.CRON_SECRET}`;
-  if (!env.CRON_SECRET || auth !== expected) {
+  if (!env.CRON_SECRET || !safeCompare(auth, expected)) {
     return unauthorized();
   }
 
@@ -245,7 +244,7 @@ async function handle(request: Request): Promise<NextResponse> {
       { status: 400 },
     );
   }
-  const snapshotDate = override.date ?? todayInBangkok();
+  const snapshotDate = override.date ?? todayIso();
 
   const t0 = Date.now();
   try {

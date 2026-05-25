@@ -30,17 +30,21 @@ import { NextResponse, type NextRequest } from "next/server";
  *   `Authorization: Bearer <CRON_SECRET>` header.
  */
 const PUBLIC_PATHS = ["/login", "/api/cron/"];
+
+// Read env directly (not via lib/env.ts) because the proxy runs in
+// Edge runtime where Node-only modules imported by env.ts may not
+// be available. Keep fallback values aligned with env.ts.
 const COOKIE = process.env.NEXT_PUBLIC_AUTH_COOKIE ?? "authToken";
 const LARAVEL_API_URL =
   process.env.LARAVEL_API_URL ?? "http://localhost:8000/api/v1";
 
 /**
  * Roles allowed to view this CEO dashboard. Anything else (telesale,
- * sale, manager, etc.) gets bounced to /login?error=forbidden — even
- * with a valid Sanctum token. Update this list if Laravel adds new
- * executive-level roles.
+ * sale, etc.) gets bounced to /login?error=forbidden — even with a
+ * valid Sanctum token. Matches `KpiController::canAccessKpi()` in
+ * tnp-backend. Update this list if Laravel adds new executive-level roles.
  */
-const ALLOWED_ROLES = ["ceo", "admin"] as const;
+const ALLOWED_ROLES = ["ceo", "admin", "manager"] as const;
 
 function redirectToLogin(
   req: NextRequest,
@@ -61,6 +65,12 @@ export async function proxy(req: NextRequest) {
 
   // 1. Allow public paths through.
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
+  }
+
+  // Dev bypass: skip auth entirely so dev isn't blocked by cookie
+  // sharing issues across localhost ports. NEVER applies in prod.
+  if (process.env.NODE_ENV !== "production" && process.env.DEV_BYPASS_AUTH === "true") {
     return NextResponse.next();
   }
 

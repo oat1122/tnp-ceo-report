@@ -20,12 +20,13 @@ import {
   gte,
   inArray,
   lte,
+  not,
   sql,
   sum,
 } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { invoices, masterCustomers, quotations } from "@/lib/db/schema";
+import { invoices, masterCustomers, quotations, users } from "@/lib/db/schema";
 
 import type { SalesFilter } from "./_schemas";
 
@@ -184,6 +185,14 @@ export async function getTopCustomers(filter: SalesFilter, limit = 10) {
   }));
 }
 
+/** KPIs for the previous period (same duration, shifted backwards). */
+export async function getPreviousPeriodKpis(filter: SalesFilter) {
+  const duration = filter.to.getTime() - filter.from.getTime();
+  const prevFrom = new Date(filter.from.getTime() - duration);
+  const prevTo = new Date(filter.to.getTime() - duration);
+  return getSalesKpis({ from: prevFrom, to: prevTo });
+}
+
 /** Paid revenue by master_customers.cusSource (Sales/Telesales/Online/Walk-in). */
 export async function getRevenueBySource(filter: SalesFilter) {
   const { from, to } = filter;
@@ -211,4 +220,102 @@ export async function getRevenueBySource(filter: SalesFilter) {
     total: Number(r.total ?? 0),
     count: Number(r.count),
   }));
+}
+
+/** Paid revenue grouped by sales person (via cusManageBy → users). */
+export async function getRevenueBySalesPerson(filter: SalesFilter) {
+  const { from, to } = filter;
+
+  const rows = await db
+    .select({
+      userId: users.userId,
+      name: sql<string>`CONCAT(${users.userFirstname}, ' ', ${users.userLastname})`,
+      nickname: users.userNickname,
+      total: sum(invoices.paidAmount),
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(invoices)
+    .innerJoin(masterCustomers, eq(invoices.customerId, masterCustomers.cusId))
+    .innerJoin(users, eq(masterCustomers.cusManageBy, users.userId))
+    .where(
+      and(
+        gte(invoices.createdAt, from),
+        lte(invoices.createdAt, to),
+        inArray(invoices.status, [...PAID_STATUSES]),
+        eq(masterCustomers.cusIsUse, true),
+        eq(users.userIsEnable, true),
+        not(users.userIsDeleted),
+      ),
+    )
+    .groupBy(users.userId, users.userFirstname, users.userLastname, users.userNickname)
+    .orderBy(desc(sum(invoices.paidAmount)));
+
+  return rows.map((r) => ({
+    userId: r.userId,
+    name: r.name ?? "—",
+    nickname: r.nickname ?? "",
+    total: Number(r.total ?? 0),
+    count: Number(r.count),
+  }));
+}
+
+/** Outstanding receivables — unpaid/overdue invoices. */
+export async function getOutstandingReceivables(filter: SalesFilter) {
+  const { from, to } = filter;
+  const OUTSTANDING_STATUSES = ["pending", "sent", "overdue"] as const;
+
+  const [totals] = await db
+    .select({
+      totalAmount: sum(invoices.totalAmount),
+      paidAmount: sum(invoices.paidAmount),
+      count: sql<number>`COUNT(*)`,
+      overdueCount: sql<number>`SUM(CASE WHEN ${invoices.status} = 'overdue' THEN 1 ELSE 0 END)`,
+    })
+    .from(invoices)
+    .where(
+      and(
+        gte(invoices.createdAt, from),
+        lte(invoices.createdAt, to),
+        inArray(invoices.status, [...OUTSTANDING_STATUSES]),
+      ),
+    );
+
+  const outstanding = Number(totals?.totalAmount ?? 0) - Number(totals?.paidAmount ?? 0);
+
+  const topOutstanding = await db
+    .select({
+      customerId: invoices.customerId,
+      customerCompany: invoices.customerCompany,
+      number: invoices.number,
+      status: invoices.status,
+      totalAmount: invoices.totalAmount,
+      paidAmount: invoices.paidAmount,
+      dueDate: invoices.dueDate,
+    })
+    .from(invoices)
+    .where(
+      and(
+        gte(invoices.createdAt, from),
+        lte(invoices.createdAt, to),
+        inArray(invoices.status, [...OUTSTANDING_STATUSES]),
+      ),
+    )
+    .orderBy(desc(invoices.totalAmount))
+    .limit(10);
+
+  return {
+    outstanding,
+    totalInvoiced: Number(totals?.totalAmount ?? 0),
+    totalPaid: Number(totals?.paidAmount ?? 0),
+    count: Number(totals?.count ?? 0),
+    overdueCount: Number(totals?.overdueCount ?? 0),
+    items: topOutstanding.map((r) => ({
+      customerId: r.customerId,
+      customerCompany: r.customerCompany ?? "—",
+      number: r.number,
+      status: r.status ?? "pending",
+      remaining: Number(r.totalAmount ?? 0) - Number(r.paidAmount ?? 0),
+      dueDate: r.dueDate,
+    })),
+  };
 }

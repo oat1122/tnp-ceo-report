@@ -25,25 +25,28 @@ function LoginNotice({ from }: { from?: string }) {
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 p-8 text-center">
       <h1 className="text-2xl font-semibold">เข้าสู่ระบบ TNP</h1>
 
-      <p className="text-zinc-600 dark:text-zinc-400">
+      <p className="text-muted-foreground">
         บริการนี้ใช้บัญชีเดียวกับ TNP. โปรดเข้าสู่ระบบที่หน้าหลักก่อน
       </p>
 
       <div className="flex flex-col gap-2 text-sm">
         <a
           href={`${env.TNP_FRONTEND_URL}/login`}
-          className="rounded-md bg-zinc-900 px-6 py-2 font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+          className="rounded-md bg-foreground px-6 py-2 font-medium text-background hover:bg-foreground/90"
         >
           ไปที่หน้า Login (tnp-frontend)
         </a>
+        {/* `from` is display-only here. If it's ever used for navigation
+            (router.push / redirect), validate with isSafeReturnPath()
+            first — see security.md section 2. */}
         {from ? (
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted-foreground">
             หลัง login เสร็จกลับมาที่: <code>{from}</code>
           </span>
         ) : null}
       </div>
 
-      <details className="mt-4 w-full rounded-md border border-zinc-200 bg-zinc-50 p-4 text-left text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+      <details className="mt-4 w-full rounded-md border border-border bg-muted p-4 text-left text-xs text-muted-foreground">
         <summary className="cursor-pointer font-medium">
           สำหรับ dev — set token ด้วยมือ
         </summary>
@@ -61,7 +64,7 @@ function LoginNotice({ from }: { from?: string }) {
 function ForbiddenNotice() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 p-8 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
@@ -78,21 +81,21 @@ function ForbiddenNotice() {
 
       <h1 className="text-2xl font-semibold">ไม่มีสิทธิ์เข้าใช้งาน</h1>
 
-      <p className="text-zinc-600 dark:text-zinc-400">
+      <p className="text-muted-foreground">
         บัญชีนี้ login สำเร็จแล้ว แต่ไม่ได้รับสิทธิ์ดู CEO Report
         <br />
-        ระบบนี้เปิดให้เฉพาะ role <strong>ceo</strong> และ{" "}
-        <strong>admin</strong> เท่านั้น
+        ระบบนี้เปิดให้เฉพาะ role <strong>ceo</strong>,{" "}
+        <strong>admin</strong> และ <strong>manager</strong> เท่านั้น
       </p>
 
-      <p className="text-sm text-zinc-500 dark:text-zinc-500">
+      <p className="text-sm text-muted-foreground">
         ติดต่อผู้ดูแลระบบเพื่อขอเปลี่ยน role
         หรือ login ด้วยบัญชีอื่นที่มีสิทธิ์
       </p>
 
       <a
         href={`${env.TNP_FRONTEND_URL}/login`}
-        className="rounded-md border border-zinc-300 px-6 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+        className="rounded-md border border-border px-6 py-2 text-sm font-medium text-foreground hover:bg-accent"
       >
         Login ด้วยบัญชีอื่น
       </a>
